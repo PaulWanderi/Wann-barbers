@@ -1,0 +1,8 @@
+{
+  "name": "wann-barbers",
+  "version": "1.0.0",
+  "description": "Booking website for Wann Barber’s and Haircuts",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "express": "^4.19.2" }
+}
