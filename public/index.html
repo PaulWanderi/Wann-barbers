@@ -148,32 +148,27 @@ $('#barber').innerHTML=BARBERS.map(b=>`<option value="${b.id}">${b.name}</option
 const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
 $('#date').min=iso(new Date());
 
-// Opening hours live here: 9:00 to 18:00, 30-minute slots, closed Sundays.
-function slotsFor(dateStr){
-  const d=new Date(dateStr+'T00:00');
-  if(!dateStr||isNaN(d)) return null;
-  if(d.getDay()===0) return [];
-  const out=[],now=new Date();
-  for(let m=9*60;m<18*60;m+=30){
-    const t=new Date(d); t.setHours(0,m,0,0);
-    if(t>now) out.push(String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0'));
-  }
-  return out;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function showSlots(){
+  picked=null; $('#slots').innerHTML='';
+  const date=$('#date').value;
+  if(!date){ $('#slotNote').textContent='Pick a date to see times.'; return; }
+  $('#slotNote').textContent='Checking times...';
+  try{
+    const r=await fetch('/api/slots?'+new URLSearchParams({date,barber:$('#barber').value,service:$('#service').value}));
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.error);
+    $('#slots').innerHTML=d.times.map(t=>`<button type="button" class="slot" aria-pressed="false" data-t="${t}">${t}</button>`).join('');
+    $('#slotNote').textContent=d.times.length?'':d.closed?'We are closed on Sundays. Please pick another day.':'No times left on this day. Please pick another date.';
+  }catch(e){ $('#slotNote').textContent=e.message||'Could not load times. Please try again.'; }
 }
-function showSlots(){
-  picked=null;
-  const list=slotsFor($('#date').value);
-  $('#slots').innerHTML='';
-  $('#slotNote').textContent=list===null?'Pick a date to see times.':list.length?'':'No times left on this day. Please pick another date. (We are closed on Sundays.)';
-  if(list) $('#slots').innerHTML=list.map(t=>`<button type="button" class="slot" aria-pressed="false" data-t="${t}">${t}</button>`).join('');
-}
-$('#date').onchange=showSlots; $('#barber').onchange=showSlots;
+$('#date').onchange=$('#barber').onchange=$('#service').onchange=showSlots;
 $('#slots').onclick=e=>{
   const b=e.target.closest('.slot'); if(!b) return;
   document.querySelectorAll('.slot').forEach(x=>x.setAttribute('aria-pressed','false'));
   b.setAttribute('aria-pressed','true'); picked=b.dataset.t;
 };
-$('#bookForm').onsubmit=e=>{
+$('#bookForm').onsubmit=async e=>{
   e.preventDefault();
   const name=$('#name').value.trim(),phone=$('#phone').value.trim();
   if(!$('#date').value) return $('#err').textContent='Pick a date.';
@@ -181,12 +176,18 @@ $('#bookForm').onsubmit=e=>{
   if(!name) return $('#err').textContent='Enter your name.';
   if(phone.replace(/\D/g,'').length<9) return $('#err').textContent='Enter a valid phone number.';
   $('#err').textContent='';
-  // STEP 3: replace this block with a fetch('/api/book', ...) call so the booking is saved on the server.
-  const s=SERVICES.find(x=>x.id===$('#service').value),b=BARBERS.find(x=>x.id===$('#barber').value);
-  const day=new Date($('#date').value+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'});
-  $('#bookForm').hidden=true;
-  $('#done').hidden=false;
-  $('#done').innerHTML=`<h3>You’re booked, ${name.replace(/[<>&]/g,'')}</h3><p>${s.name} with ${b.name} on ${day} at ${picked}. Total ${ksh(s.price)}, paid in the shop.</p>`;
+  const btn=$('#bookForm .btn'); btn.disabled=true;
+  try{
+    const r=await fetch('/api/book',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({service:$('#service').value,barber:$('#barber').value,date:$('#date').value,time:picked,name,phone})});
+    const d=await r.json().catch(()=>({}));
+    if(!r.ok){ $('#err').textContent=d.error||'Could not book. Please try again.'; if(r.status===409) showSlots(); return; }
+    const s=SERVICES.find(x=>x.id===$('#service').value),b=BARBERS.find(x=>x.id===$('#barber').value);
+    const day=new Date($('#date').value+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'});
+    $('#bookForm').hidden=true; $('#done').hidden=false;
+    $('#done').innerHTML=`<h3>You’re booked, ${esc(name)}</h3><p>${s.name} with ${b.name} on ${day} at ${picked}. Total ${ksh(s.price)}, paid in the shop. To change or cancel, please call the shop.</p>`;
+  }catch{ $('#err').textContent='Could not reach the server. Please try again.'; }
+  finally{ btn.disabled=false; }
 };
 </script>
 </body>

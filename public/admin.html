@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bookings | Wann Barber’s</title>
+<link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:wght@500&family=Libre+Franklin:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#0d0b09;--brass:#c19a52;--cream:#efe6d3;--mute:#a69a86;--line:#33291f}
+body{margin:0;background:var(--ink);color:var(--cream);font:400 1rem/1.6 "Libre Franklin",system-ui,sans-serif}
+main{max-width:46rem;margin:0 auto;padding:2rem 1.25rem 4rem}
+h1,h2{font-family:"Bodoni Moda",Georgia,serif;font-weight:500}
+h1{font-size:2.2rem;margin:0 0 1.5rem} h2{font-size:1.3rem;margin:2rem 0 .5rem;color:var(--brass)}
+label{display:block;font-weight:500;margin-bottom:.35rem}
+input{width:100%;max-width:20rem;padding:.7rem .8rem;background:var(--ink);color:var(--cream);border:1px solid var(--line);border-radius:0;font:inherit}
+.btn{background:var(--brass);color:var(--ink);border:0;padding:.7rem 1.4rem;font:500 1rem inherit;cursor:pointer;margin-top:1rem}
+.btn.quiet{background:none;color:var(--cream);border:1px solid var(--line);padding:.4rem .9rem;margin:0}
+.err{color:#e08a7d;min-height:1.4em;margin:.6rem 0 0}
+.row{display:grid;grid-template-columns:4.5rem 1fr auto;gap:.2rem 1rem;padding:.9rem 0;border-bottom:1px solid var(--line);align-items:center}
+.row small{color:var(--mute);display:block}
+:focus-visible{outline:2px solid var(--brass);outline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Bookings</h1>
+  <form id="login"><label for="pw">Admin password</label><input id="pw" type="password" autocomplete="current-password"><p class="err" id="err" role="alert"></p><button class="btn">Log in</button></form>
+  <div id="panel" hidden><button class="btn quiet" id="out" type="button">Log out</button><div id="list"></div></div>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const SVC={cut:'Haircut',beard:'Beard trim',combo:'Haircut and beard',shave:'Hot towel shave',kids:'Kids’ cut'};
+const BAR={wann:'Wann',brian:'Brian',kevin:'Kevin'};
+let pw='';
+async function api(path,method='GET'){
+  const r=await fetch('/api/admin/'+path,{method,headers:{Authorization:'Bearer '+pw}});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(d.error||'Something went wrong.');
+  return d;
+}
+const el=(tag,text,parent)=>{const e=document.createElement(tag);if(text)e.textContent=text;if(parent)parent.append(e);return e;};
+async function load(){
+  const rows=await api('bookings'), list=$('#list'); list.replaceChildren();
+  if(!rows.length) el('p','No upcoming bookings.',list);
+  let day='';
+  for(const b of rows){
+    if(b.date!==day){day=b.date;el('h2',new Date(day+'T12:00').toLocaleDateString('en',{weekday:'long',day:'numeric',month:'long'}),list);}
+    const row=el('div','',list); row.className='row';
+    el('strong',b.time,row);
+    const info=el('div','',row); info.append(`${b.name} · ${b.phone}`); el('small',`${SVC[b.service]||b.service} with ${BAR[b.barber]||b.barber} (${b.mins} min)`,info);
+    const x=el('button','Cancel',row); x.className='btn quiet'; x.type='button';
+    x.onclick=async()=>{ if(!confirm(`Cancel ${b.name} at ${b.time}?`)) return; try{await api('bookings/'+b.id,'DELETE');load();}catch(e){alert(e.message);} };
+  }
+}
+$('#login').onsubmit=async e=>{
+  e.preventDefault(); pw=$('#pw').value;
+  try{await load(); $('#login').hidden=true; $('#panel').hidden=false; $('#err').textContent='';}
+  catch(err){pw=''; $('#err').textContent=err.message;}
+};
+$('#out').onclick=()=>{pw='';$('#pw').value='';$('#panel').hidden=true;$('#login').hidden=false;};
+</script>
+</body>
+</html>
